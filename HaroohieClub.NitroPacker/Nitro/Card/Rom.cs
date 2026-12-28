@@ -637,10 +637,7 @@ public class Rom
 
                 if (needsNew)
                 {
-                    ushort newDirId = (ushort)(FileNameTable.NameTable.Max(t => t.Max(n => n.DirectoryId)) + 1);
-                    newDirId = newDirId == Arm9OverlayTable.Length + Arm7OverlayTable.Length + 1
-                        ? (ushort)(0xF000 + Arm9OverlayTable.Length + Arm7OverlayTable.Length + 1)
-                        : newDirId;
+                    ushort newDirId = (ushort)(0xF000 + FileNameTable.DirectoryTable.Count);
                     FileNameTable.NameTable[dirId & 0xFFF].Insert(FileNameTable.NameTable[dirId & 0xFFF].Count - 1, new()
                     {
                         DirectoryId = newDirId,
@@ -655,7 +652,7 @@ public class Rom
                     }]);
                     FileNameTable.DirectoryTable.Add(new()
                     {
-                        EntryFileId = (ushort)FileNameTable.NameTable.SelectMany(t => t.Where(n => n.Type == NameTableEntryType.File)).Count(),
+                        EntryFileId = (ushort)FileData.Count,
                         EntryStart = 0,
                         ParentId = (ushort)dirId,
                     });
@@ -699,9 +696,12 @@ public class Rom
                 Data = data,
             });
             Fat.Insert(fileId, new(0, 0));
-            for (int i = (dirId & 0xFFF) + 1; i < FileNameTable.DirectoryTable.Count; i++)
+            for (int i = 0; i < FileNameTable.DirectoryTable.Count; i++)
             {
-                FileNameTable.DirectoryTable[i].EntryFileId++;
+                if (i != (dirId & 0xFFF) && FileNameTable.DirectoryTable[i].EntryFileId >= fileId)
+                {
+                    FileNameTable.DirectoryTable[i].EntryFileId++;
+                }
             }
         }
     }

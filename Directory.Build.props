@@ -2,7 +2,7 @@
 <Project>
 
   <PropertyGroup Condition="'$(NPVersion)' == ''">
-    <NPVersion>3.4.0</NPVersion>
+    <NPVersion>3.4.1</NPVersion>
   </PropertyGroup>
 
 </Project>

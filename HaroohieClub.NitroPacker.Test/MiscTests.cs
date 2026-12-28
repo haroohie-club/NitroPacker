@@ -45,6 +45,23 @@ public class MiscTests
             .Concat(archive.EnumerateDirectories(directory, true).SelectMany(d => GetArchiveFiles(archive, d)));
     }
 
+    private static void ReverseDirectories(Rom rom)
+    {
+        List<DirectoryTableEntry> directoryTable = rom.FileNameTable.DirectoryTable;
+        List<List<NameTableEntry>> nameTable = rom.FileNameTable.NameTable;
+        directoryTable.Reverse(1, directoryTable.Count - 1);
+        nameTable.Reverse(1, nameTable.Count - 1);
+
+        foreach (NameTableEntry entry in nameTable.SelectMany(t => t).Where(e => e.Type == NameTableEntryType.Directory))
+        {
+            entry.DirectoryId = (ushort)(0xF000 + directoryTable.Count - (entry.DirectoryId & 0xFFF));
+        }
+        foreach (DirectoryTableEntry directory in directoryTable.Skip(1).Where(d => d.ParentId != 0xF000))
+        {
+            directory.ParentId = (ushort)(0xF000 + directoryTable.Count - (directory.ParentId & 0xFFF));
+        }
+    }
+
     private static void AssertFilesMatch(Rom rom, Dictionary<string, byte[]> files)
     {
         NitroFsArchive archive = rom.ToArchive();
@@ -81,6 +98,28 @@ public class MiscTests
 
         byte[] fileData = [.. "Bonjour, this is a test!"u8];
         AddFile(rom, files, filePath, fileData);
+
+        AssertFilesMatch(rom, files);
+        AssertFilesMatch(new(rom.Write()), files);
+    }
+
+    [Test]
+    [TestCase("test.txt")]
+    [TestCase("newdir/nested/test.txt")]
+    [TestCase("fstest/test.txt")]
+    [TestCase("fstest/newdir/test.txt")]
+    [TestCase("fstest/d1/test.txt")]
+    [TestCase("fstest/d1/d1d1/test.txt")]
+    [TestCase("fstest/d1/d1d2/test.txt")]
+    [TestCase("fstest/d1/d1f2.txt")]
+    public void Misc_AddFileToRomWithUnorderedDirectories(string filePath)
+    {
+        Rom rom = GetRom("fs_nitrofs.nds");
+        Dictionary<string, byte[]> files = Helpers.GetRomFileData("fs_nitrofs.nds");
+        ReverseDirectories(rom);
+        AssertFilesMatch(rom, files);
+
+        AddFile(rom, files, filePath, [.. "Bonjour, this is a test!"u8]);
 
         AssertFilesMatch(rom, files);
         AssertFilesMatch(new(rom.Write()), files);
