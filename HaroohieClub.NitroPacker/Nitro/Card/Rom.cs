@@ -638,8 +638,8 @@ public class Rom
                 if (needsNew)
                 {
                     ushort newDirId = (ushort)(FileNameTable.NameTable.Max(t => t.Max(n => n.DirectoryId)) + 1);
-                    newDirId = newDirId == Arm9OverlayTable.Length + Arm7OverlayTable.Length
-                        ? (ushort)(0xF000 + Arm9OverlayTable.Length + Arm7OverlayTable.Length)
+                    newDirId = newDirId == Arm9OverlayTable.Length + Arm7OverlayTable.Length + 1
+                        ? (ushort)(0xF000 + Arm9OverlayTable.Length + Arm7OverlayTable.Length + 1)
                         : newDirId;
                     FileNameTable.NameTable[dirId & 0xFFF].Insert(FileNameTable.NameTable[dirId & 0xFFF].Count - 1, new()
                     {
