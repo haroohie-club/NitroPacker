@@ -19,7 +19,7 @@ on:
 
 permissions:
   id-token: write
-  contents: read
+  contents: write
 
 jobs:
   build-and-publish:
@@ -153,7 +153,7 @@ jobs:
         with:
           name: NitroPacker-Windows-arm64-${{ inputs.version }}
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           name: NitroPacker v${{ inputs.version }}
           tag_name: ${{ inputs.version }}
