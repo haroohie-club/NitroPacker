@@ -61,8 +61,9 @@ public class BannerV103 : BannerV3
 
         byte[] data = new byte[0x1180];
         Array.Copy(AnimationBitmaps, data, AnimationBitmaps.Length);
-        Array.Copy(AnimationPalettes, data, AnimationPalettes.Length);
-        Array.Copy(AnimationSequences, data, AnimationSequences.Length);
+        Array.Copy(AnimationPalettes, 0, data, AnimationBitmaps.Length, AnimationPalettes.Length);
+        Array.Copy(AnimationSequences, 0, data, AnimationBitmaps.Length + AnimationPalettes.Length,
+            AnimationSequences.Length);
 
         crcs[3] = Crc16.GetCrc16(data);
         return crcs;

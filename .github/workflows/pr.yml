@@ -1,0 +1,30 @@
+name: PR Tests
+
+on:
+  pull_request:
+    branches: [ 'main' ]
+
+jobs:
+  build-and-test:
+    strategy:
+      matrix:
+        platform:
+        - { name: 'Linux', rid: 'linux-x64', runner: 'ubuntu-latest' }
+        - { name: 'macOS', rid: 'osx-arm64', runner: 'macos-latest' }
+        - { name: 'Windows', rid: 'win-x64', runner: 'windows-latest' }
+      fail-fast: false
+    name: ${{ matrix.platform.name }}
+    runs-on: ${{ matrix.platform.runner }}
+    steps:
+      - name: Check out NitroPacker
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build
+        run: dotnet build HaroohieClub.NitroPacker.Cli/HaroohieClub.NitroPacker.Cli.csproj
+      - name: Test
+        run: dotnet test HaroohieClub.NitroPacker.Test/HaroohieClub.NitroPacker.Test.csproj --logger:"trx;LogFileName=TestResults_${{ matrix.platform.rid }}.trx"
