@@ -86,6 +86,12 @@ public static class Helpers
         return [.. Enumerable.Range(0, fat.Length / 8).Select(i => (fat.ReadInt(i * 8), fat.ReadInt(i * 8 + 4)))];
     }
 
+    public static Dictionary<string, byte[]> GetRomFileData(string romName)
+    {
+        byte[] rom = File.ReadAllBytes(GetRomPath(romName));
+        return RomFiles[romName].Zip(rom.GetFat()).ToDictionary(f => f.First, f => rom[f.Second.Start..f.Second.End]);
+    }
+
     public static ushort GetCrc16(byte[] data)
     {
         int crc = 0xFFFF;

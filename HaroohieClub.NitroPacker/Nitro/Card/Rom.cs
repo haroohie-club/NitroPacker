@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using HaroohieClub.NitroPacker.IO;
@@ -74,9 +75,9 @@ public class Rom
         for (int i = 0; i < Header.Arm7OverlayTableSize / 32; i++) Arm7OverlayTable[i] = new(er);
 
         er.BaseStream.Position = Header.FatOffset;
-        Fat = new FatEntry[Header.FatSize / 8];
+        Fat = [];
         for (int i = 0; i < Header.FatSize / 8; i++)
-            Fat[i] = new(er);
+            Fat.Add(new(er));
 
         if (Header.IconTitleOffset != 0)
         {
@@ -91,7 +92,7 @@ public class Rom
             fileData[i] = er.Read<byte>((int)Fat[i].FileSize);
         }
 
-        FileData = fileData.Select(t => new NameFatWithData(t)).ToArray();
+        FileData = [.. fileData.Select(t => new NameFatWithData(t))];
 
         if (Header.DSiHeader?.DigestSectorHashtableOffset > 0)
         {
@@ -309,7 +310,7 @@ public class Rom
             ew.WritePadding(0x200, 0xFF);
             //FAT
             Header.FatOffset = (uint)ew.BaseStream.Position;
-            Header.FatSize = (uint)Fat.Length * 8;
+            Header.FatSize = (uint)Fat.Count * 8;
             //Skip the fat, and write it after writing the data itself
             ew.BaseStream.Position += Header.FatSize;
             //Banner
@@ -327,7 +328,7 @@ public class Rom
             //Files
             if (FileData.All(f => f.NameFat is null))
             {
-                for (int i = (int)(Header.Arm9OverlayTableSize / 32 + Header.Arm7OverlayTableSize / 32); i < FileData.Length; i++)
+                for (int i = (int)(Header.Arm9OverlayTableSize / 32 + Header.Arm7OverlayTableSize / 32); i < FileData.Count; i++)
                 {
                     ew.WritePadding(0x200, 0xFF);
                     Fat[i].FileTop = (uint)ew.BaseStream.Position;
@@ -502,7 +503,7 @@ public class Rom
     /// <summary>
     /// File allocation table
     /// </summary>
-    public FatEntry[] Fat { get; set; }
+    public List<FatEntry> Fat { get; set; }
     /// <summary>
     /// The ROM's banner/title/icon
     /// </summary>
@@ -511,7 +512,7 @@ public class Rom
     /// <summary>
     /// NitroFS file data
     /// </summary>
-    public NameFatWithData[] FileData { get; set; }
+    public List<NameFatWithData> FileData { get; set; }
     
     /// <summary>
     /// For DSi and DSi-enhanced games, the contents of the digest sector hashtable
@@ -555,7 +556,8 @@ public class Rom
     /// <returns>A <see cref="NitroFsArchive"/> with the contents of the ROM</returns>
     public NitroFsArchive ToArchive()
     {
-        return new(FileNameTable.DirectoryTable, FileNameTable.NameTable, FileData);
+        return new([.. FileNameTable.DirectoryTable], [.. FileNameTable.NameTable.Select(n => n.ToArray())],
+            [.. FileData]);
     }
 
     /// <summary>
@@ -569,23 +571,138 @@ public class Rom
         int nrOverlays = Arm9OverlayTable.Length + Arm7OverlayTable.Length;
         
         NitroFsArchive nitroArc = new(archive, (ushort)nrOverlays, nameFat?.ToList());
-        FileNameTable.DirectoryTable = nitroArc.DirTable;
-        FileNameTable.NameTable = nitroArc.NameTable;
+        FileNameTable.DirectoryTable = [.. nitroArc.DirTable];
+        FileNameTable.NameTable = [.. nitroArc.NameTable.Select(n => n.ToList())];
 
         int nrFiles = nitroArc.FileData.Length;
 
         var fat = new FatEntry[nrOverlays + nrFiles];
-        Array.Copy(Fat, fat, nrOverlays);
-        Fat = fat;
+        Array.Copy(Fat.ToArray(), fat, nrOverlays);
+        Fat = [.. fat];
 
         var fileData = new byte[nrOverlays + nrFiles][];
         Array.Copy(FileData.Select(f => f.Data).ToArray(), fileData, nrOverlays);
-        FileData = fileData.Select(t => new NameFatWithData(t)).ToArray();
+        FileData = [.. fileData.Select(t => new NameFatWithData(t))];
 
         for (int i = nrOverlays; i < nrFiles + nrOverlays; i++)
         {
             Fat[i] = new(0, 0);
             FileData[i] = nitroArc.FileData[i - nitroArc.FileIdOffset];
+        }
+    }
+
+    /// <summary>
+    /// Adds a file to the ROM's filesystem
+    /// </summary>
+    /// <param name="path">The path within the filesystem to add the file; if this path already exists, the file will instead be replaced</param>
+    /// <param name="data">The binary data to insert into the FAT</param>
+    public void AddOrReplaceFile(string path, byte[] data)
+    {
+        int dirId = 0xF000;
+        string dirName = Path.GetDirectoryName(path.StartsWith('/') ? path[1..] : path)!.Replace('\\', '/');
+        string[] parts = dirName.Split('/');
+
+        if (parts.Length == 0 || parts[0].Length == 0)
+        {
+            dirId = 0xF000;
+        }
+        else
+        {
+            int partIdx = 0;
+            bool done = false;
+            bool needsNew = false;
+            while (partIdx < parts.Length && !done)
+            {
+                foreach (NameTableEntry entry in FileNameTable.NameTable[dirId & 0xFFF])
+                {
+                    if (entry.Type == NameTableEntryType.Directory)
+                    {
+                        if (entry.Name != parts[partIdx])
+                            continue;
+
+                        dirId = entry.DirectoryId;
+
+                        if (++partIdx == parts.Length)
+                            done = true;
+
+                        break;
+                    }
+
+                    if (entry.Type == NameTableEntryType.EndOfDirectory)
+                    {
+                        needsNew = true;
+                        break;
+                    }
+                }
+
+                if (needsNew)
+                {
+                    ushort newDirId = (ushort)(FileNameTable.NameTable.Max(t => t.Max(n => n.DirectoryId)) + 1);
+                    newDirId = newDirId == Arm9OverlayTable.Length + Arm7OverlayTable.Length
+                        ? (ushort)(0xF000 + Arm9OverlayTable.Length + Arm7OverlayTable.Length)
+                        : newDirId;
+                    FileNameTable.NameTable[dirId & 0xFFF].Insert(FileNameTable.NameTable[dirId & 0xFFF].Count - 1, new()
+                    {
+                        DirectoryId = newDirId,
+                        Name = parts[partIdx++],
+                        Type = NameTableEntryType.Directory,
+                    });
+                    FileNameTable.NameTable.Add([new()
+                    {
+                        DirectoryId = 0,
+                        Name = null,
+                        Type = NameTableEntryType.EndOfDirectory,
+                    }]);
+                    FileNameTable.DirectoryTable.Add(new()
+                    {
+                        EntryFileId = (ushort)FileNameTable.NameTable.SelectMany(t => t.Where(n => n.Type == NameTableEntryType.File)).Count(),
+                        EntryStart = 0,
+                        ParentId = (ushort)dirId,
+                    });
+                    dirId = newDirId;
+                }
+            }
+        }
+
+        int fileId = FileNameTable.DirectoryTable[dirId & 0xFFF].EntryFileId;
+        bool found = false;
+        for (int i = 0; i < FileNameTable.NameTable[dirId & 0xFFF].Count; i++)
+        {
+            NameTableEntry entry = FileNameTable.NameTable[dirId & 0xFFF][i];
+
+            if (entry.Type == NameTableEntryType.EndOfDirectory)
+                break;
+
+            if (entry.Type == NameTableEntryType.File)
+            {
+                if (entry.Name == Path.GetFileName(path))
+                {
+                    found = true;
+                    FileData[fileId].Data = data;
+                }
+
+                fileId++;
+            }
+        }
+
+        if (!found)
+        {
+            FileNameTable.NameTable[dirId & 0xFFF].Insert(FileNameTable.NameTable[dirId & 0xFFF].Count - 1,
+                new()
+                {
+                    DirectoryId = (ushort)dirId,
+                    Name = Path.GetFileName(path),
+                    Type = NameTableEntryType.File,
+                });
+            FileData.Insert(fileId, new()
+            {
+                Data = data,
+            });
+            Fat.Insert(fileId, new(0, 0));
+            for (int i = (dirId & 0xFFF) + 1; i < FileNameTable.DirectoryTable.Count; i++)
+            {
+                FileNameTable.DirectoryTable[i].EntryFileId++;
+            }
         }
     }
 }

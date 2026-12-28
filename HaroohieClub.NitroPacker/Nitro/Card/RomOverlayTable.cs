@@ -87,7 +87,7 @@ public class RomOverlayTable
     /// The file ID of the overlay (corresponds to its location in the file name table)
     /// </summary>
     [JsonIgnore]
-    public uint FileId { get; set; }
+    public int FileId { get; set; }
 
     /// <summary>
     /// Indicates whether this overlay is compressed
