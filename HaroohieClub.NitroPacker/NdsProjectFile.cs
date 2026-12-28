@@ -1,6 +1,8 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Xml.Serialization;
@@ -187,8 +189,20 @@ public class NdsProjectFile
                     : ndsFile.FileData[vv.FileId].Data);
         }
 
-        File.WriteAllBytes(Path.Combine(outPath, "arm9.bin"),
-            decompressArm9 ? Blz.Decompress(ndsFile.Arm9Binary) : ndsFile.Arm9Binary);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(outPath, "arm9.bin"),
+                decompressArm9 ? Blz.Decompress(ndsFile.Arm9Binary) : ndsFile.Arm9Binary);
+        }
+        catch (Exception ex)
+        {
+            if (decompressArm9)
+            {
+                throw new("Failure while decompressing ARM9: are you sure it's compressed?", ex);
+            }
+
+            throw;
+        }
         File.WriteAllBytes(Path.Combine(outPath, "arm7.bin"), ndsFile.Arm7Binary);
         using FileStream bannerStream = File.Create(Path.Combine(outPath, "banner.bin"));
         using EndianBinaryWriterEx bw = new(bannerStream);
@@ -277,13 +291,13 @@ public class NdsProjectFile
             FileNameTable = new(),
         };
 
-        n.Fat = new FatEntry[n.Arm9OverlayTable.Length + n.Arm7OverlayTable.Length];
+        n.Fat = [];
         byte[][] fileData = new byte[n.Arm9OverlayTable.Length + n.Arm7OverlayTable.Length][];
-        uint fid = 0;
+        int fid = 0;
         foreach (RomOverlayTable vv in n.Arm9OverlayTable)
         {
             vv.FileId = fid;
-            n.Fat[fid] = new(0, 0);
+            n.Fat.Add(new(0, 0));
             if (vv.Flag.HasFlag(RomOverlayTable.OverlayTableFlag.Compressed))
             {
                 Blz blz = new();
@@ -298,7 +312,7 @@ public class NdsProjectFile
         foreach (RomOverlayTable vv in n.Arm7OverlayTable)
         {
             vv.FileId = fid;
-            n.Fat[fid] = new(0, 0);
+            n.Fat.Add(new(0, 0));
             if (vv.Flag.HasFlag(RomOverlayTable.OverlayTableFlag.Compressed))
             {
                 Blz blz = new();
@@ -310,7 +324,7 @@ public class NdsProjectFile
             }
             fid++;
         }
-        n.FileData = fileData.Select(t => new NameFatWithData(t)).ToArray();
+        n.FileData = [.. fileData.Select(t => new NameFatWithData(t))];
         n.Arm9Binary = File.ReadAllBytes(Path.Combine(projectDir, "arm9.bin"));
         if (compressArm9)
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Xml.Serialization;
 using HaroohieClub.NitroPacker.IO;
 using HaroohieClub.NitroPacker.Nitro.Fs;
@@ -29,12 +30,11 @@ public class RomFileNameTable
         er.BeginChunk();
         {
             DirectoryTableEntry root = new(er);
-            DirectoryTable = new DirectoryTableEntry[root.ParentId];
-            DirectoryTable[0] = root;
+            DirectoryTable = [root];
             for (int i = 1; i < root.ParentId; i++)
-                DirectoryTable[i] = new(er);
+                DirectoryTable.Add(new(er));
 
-            NameTable = new NameTableEntry[root.ParentId][];
+            NameTable = [];
             for (int i = 0; i < root.ParentId; i++)
             {
                 er.JumpRelative(DirectoryTable[i].EntryStart);
@@ -47,7 +47,7 @@ public class RomFileNameTable
                     entries.Add(entry);
                 } while (entry.Type != NameTableEntryType.EndOfDirectory);
 
-                NameTable[i] = entries.ToArray();
+                NameTable.Add(entries);
             }
         }
         er.EndChunk();
@@ -59,12 +59,12 @@ public class RomFileNameTable
     /// <param name="ew"><see cref="EndianBinaryWriterEx"/> with an initialized stream</param>
     public void Write(EndianBinaryWriterEx ew)
     {
-        DirectoryTable[0].ParentId = (ushort)DirectoryTable.Length;
+        DirectoryTable[0].ParentId = (ushort)DirectoryTable.Count;
         ew.BeginChunk();
         {
             long dirTabAddr = ew.BaseStream.Position;
-            ew.BaseStream.Position += DirectoryTable.Length * 8;
-            for (int i = 0; i < DirectoryTable.Length; i++)
+            ew.BaseStream.Position += DirectoryTable.Count * 8;
+            for (int i = 0; i < DirectoryTable.Count; i++)
             {
                 DirectoryTable[i].EntryStart = (uint)ew.GetCurposRelative();
                 foreach (NameTableEntry entry in NameTable[i])
@@ -83,9 +83,9 @@ public class RomFileNameTable
     /// <summary>
     /// The directory table portion of the FNT
     /// </summary>
-    public DirectoryTableEntry[] DirectoryTable { get; set; }
+    public List<DirectoryTableEntry> DirectoryTable { get; set; }
     /// <summary>
     /// The name table portion of the FNT
     /// </summary>
-    public NameTableEntry[][] NameTable { get; set; }
+    public List<List<NameTableEntry>> NameTable { get; set; }
 }
